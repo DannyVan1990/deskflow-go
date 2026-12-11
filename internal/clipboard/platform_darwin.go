@@ -13,8 +13,10 @@ package clipboard
 static void run_on_main(void (^block)(void)) {
     if ([NSThread isMainThread]) {
         block();
-    } else {
+    } else if (NSApp != nil && [NSApp isRunning]) {
         dispatch_sync(dispatch_get_main_queue(), block);
+    } else {
+        block();
     }
 }
 
