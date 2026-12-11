@@ -631,7 +631,7 @@ func winMouseHookProc(nCode int32, wParam uintptr, lParam uintptr) uintptr {
 		return r
 	}
 
-	ms := (*msllHookStruct)(unsafe.Pointer(lParam))
+	ms := (*msllHookStruct)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
 	if (ms.DwExtraInfo&0xFFFFFFFF) == dfWinExtraMagic || (ms.Flags&llmhfInjected) != 0 {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
 		return r
@@ -776,7 +776,7 @@ func winKeyboardHookProc(nCode int32, wParam uintptr, lParam uintptr) uintptr {
 		return r
 	}
 
-	kb := (*kbdllHookStruct)(unsafe.Pointer(lParam))
+	kb := (*kbdllHookStruct)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
 	if (kb.DwExtraInfo&0xFFFFFFFF) == dfWinExtraMagic || (kb.Flags&llkhfInjected) != 0 {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
 		return r

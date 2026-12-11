@@ -222,7 +222,7 @@ func readHandleBytes(fmtID uintptr, maxBytes int) []byte {
 	}
 	defer procGlobalUnlock.Call(h)
 	out := make([]byte, sz)
-	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(ptr)), sz))
+	copy(out, unsafe.Slice((*byte)(*(*unsafe.Pointer)(unsafe.Pointer(&ptr))), sz))
 	return out
 }
 
@@ -236,7 +236,7 @@ func setHandleBytes(fmtID uintptr, data []byte) error {
 		procGlobalFree.Call(h)
 		return errors.New("GlobalLock failed")
 	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), len(data)), data)
+	copy(unsafe.Slice((*byte)(*(*unsafe.Pointer)(unsafe.Pointer(&ptr))), len(data)), data)
 	procGlobalUnlock.Call(h)
 	r, _, _ := procSetClipboardData.Call(fmtID, h)
 	if r == 0 {
