@@ -3,6 +3,7 @@
 package input
 
 /*
+#cgo CFLAGS: -Wno-deprecated-declarations
 #cgo LDFLAGS: -framework ApplicationServices -framework CoreGraphics -framework CoreFoundation
 #include <ApplicationServices/ApplicationServices.h>
 #include <CoreGraphics/CoreGraphics.h>

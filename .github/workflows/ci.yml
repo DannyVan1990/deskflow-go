@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ ubuntu-latest, macos-latest, windows-latest ]
     runs-on: ${{ matrix.os }}
@@ -23,9 +24,11 @@ jobs:
           go test -v ./...
       - name: Build Windows binary
         if: matrix.os == 'windows-latest'
-        run: |
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o DeskflowGo.exe ./cmd/deskflow-go
+        env:
+          CGO_ENABLED: "0"
+          GOOS: windows
+          GOARCH: amd64
+        run: go build -trimpath -ldflags="-s -w -H windowsgui" -o DeskflowGo.exe ./cmd/deskflow-go
       - name: Build macOS app
         if: matrix.os == 'macos-latest'
-        run: |
-          bash scripts/build-macos.sh
+        run: bash scripts/build-macos.sh
