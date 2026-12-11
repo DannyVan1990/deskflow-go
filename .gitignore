@@ -1,0 +1,20 @@
+# Build artifacts
+dist/
+*.exe
+*.dmg
+*.app/
+*.a
+*.h
+gotmp/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Runtime / WebView2 cache
+webview2-data/
+config.json

@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="__DF_THEME__" data-material="__DF_MATERIAL__">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Deskflow-Go v1.1.19</title>
+<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png" />
+<link rel="shortcut icon" type="image/png" href="/favicon.png" />
+<style>
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #22232E;
+    --bg-glass: radial-gradient(120% 80% at 20% 0%, rgba(56, 70, 122, 0.52) 0%, #22232E 60%, #1C1D27 100%);
+    --card: #292A34;
+    --card-glass: rgba(41, 42, 52, 0.78);
+    --inset: rgba(30, 31, 42, 0.88);
+    --border: rgba(255, 255, 255, 0.08);
+    --spec: rgba(255, 255, 255, 0.16);
+    --hair: rgba(255, 255, 255, 0.08);
+    --ctrl: rgba(255, 255, 255, 0.07);
+    --ctrl-h: rgba(255, 255, 255, 0.12);
+    --ctrl-b: rgba(255, 255, 255, 0.14);
+    --input: rgba(0, 0, 0, 0.26);
+    --text: #FFFFFF;
+    --sub: #D0D7E5;
+    --muted: #A4AEC4;
+    --accent: #0A84FF;
+    --green: #30D158;
+    --yellow: #FF9F0A;
+    --red: #FF453A;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #F4F5F8;
+    --bg-glass: radial-gradient(120% 80% at 20% 0%, rgba(219, 234, 254, 0.7) 0%, #F4F5F8 60%, #ECEEF2 100%);
+    --card: #FFFFFF;
+    --card-glass: rgba(255, 255, 255, 0.88);
+    --inset: #F2F4F7;
+    --border: rgba(0, 0, 0, 0.08);
+    --spec: rgba(255, 255, 255, 0.9);
+    --hair: rgba(0, 0, 0, 0.08);
+    --ctrl: rgba(0, 0, 0, 0.05);
+    --ctrl-h: rgba(0, 0, 0, 0.09);
+    --ctrl-b: rgba(0, 0, 0, 0.12);
+    --input: rgba(0, 0, 0, 0.04);
+    --text: #111827;
+    --sub: #374151;
+    --muted: #4B5563;
+    --accent: #007AFF;
+    --green: #28A745;
+    --yellow: #D97706;
+    --red: #DC2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.45; color: var(--text);
+    background: var(--bg); -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  :root[data-material="glass"] body { background: var(--bg-glass); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text; }
+
+  .wrap {
+    height: 100vh; width: 100%; max-width: 440px; margin: 0 auto;
+    display: flex; flex-direction: column;
+    padding: 12px 18px 16px; gap: 10px; overflow-y: auto;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  @media (max-height: 540px) {
+    .wrap { padding: 8px 14px 12px; gap: 7px; }
+    .card { padding: 9px 11px; }
+    .pos-tile { height: 42px; }
+    .drop-bar { min-height: 76px; padding: 10px 12px; }
+  }
+  .wrap::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+  /* 顶部紧凑标题栏 */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .logo {
+    width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+    background: linear-gradient(145deg, #2B8CFF, #0A66E0); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.28);
+  }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; color: var(--sub);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .dot.run { background: var(--accent); }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(48,209,88,0.6); }
+
+  .icon-btn {
+    width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid var(--ctrl-b); background: var(--ctrl); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    flex-shrink: 0; transition: background-color 140ms ease-out, transform 200ms ease-out;
+  }
+  .icon-btn:hover { background: var(--ctrl-h); }
+  .icon-btn:active { transform: scale(0.94); }
+  .icon-btn.on { background: var(--green); border-color: transparent; color: #fff; }
+  .icon-btn.active { background: var(--accent); border-color: transparent; color: #fff; }
+
+  .card {
+    background: var(--card); border: 0.5px solid var(--border);
+    border-radius: 12px; padding: 12px 13px;
+    box-shadow: inset 0 0.5px 0 var(--spec), 0 4px 16px rgba(0,0,0,0.20);
+  }
+  :root[data-material="glass"] .card {
+    background: var(--card-glass); backdrop-filter: blur(22px) saturate(155%); -webkit-backdrop-filter: blur(22px) saturate(155%);
+  }
+  .card-title { font-size: 12px; font-weight: 600; color: var(--sub); margin: 0 0 9px; display: flex; justify-content: space-between; align-items: center; }
+  .muted { color: var(--sub); font-size: 12px; }
+  .caption { color: var(--muted); font-size: 11px; }
+  .role-tag { display:inline-flex; align-items:center; padding:1px 7px; border-radius:99px; font-size:11px; font-weight:600; }
+  .role-master { background:rgba(10,132,255,0.20); color:#60A5FA; border:1px solid rgba(10,132,255,0.38); }
+  .role-slave { background:rgba(48,209,88,0.18); color:#4ADE80; border:1px solid rgba(48,209,88,0.36); }
+
+  .alert {
+    display: none; flex-direction: column; gap: 8px;
+    padding: 11px 12px; border-radius: 12px;
+    background: rgba(255, 159, 10, 0.13); border: 1px solid rgba(255, 159, 10, 0.36); color: var(--yellow);
+  }
+  .alert.show { display: flex; }
+  .alert-req {
+    background: rgba(10, 132, 255, 0.14); border-color: rgba(10, 132, 255, 0.42); color: var(--text);
+  }
+
+  .btn {
+    height: 28px; padding: 0 11px; border-radius: 7px;
+    border: 1px solid var(--ctrl-b); background: var(--ctrl); color: var(--text);
+    font-size: 12px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    white-space: nowrap; flex-shrink: 0; transition: transform 180ms ease-out;
+  }
+  .btn:hover { background: var(--ctrl-h); }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+  .btn-ok { background: var(--green); border-color: transparent; color: #fff; }
+  .btn-danger { background: rgba(255,69,58,0.16); border-color: rgba(255,69,58,0.36); color: var(--red); }
+  .btn-neutral { background: var(--ctrl-h); border-color: var(--ctrl-b); color: var(--text); }
+  .btn-neutral:hover { background: rgba(255,255,255,0.18); }
+  :root[data-theme="light"] .btn-neutral { background: rgba(255,255,255,0.85); border-color: rgba(0,0,0,0.14); color: #1F2937; }
+
+  /* 附近设备行 */
+  .dev-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 10px; border-radius: 9px; background: var(--inset); border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .dev-row:last-child { margin-bottom: 0; }
+  .dev-row.connected { border-color: rgba(48,209,88,0.5); background: rgba(48,209,88,0.10); }
+  .dev-info { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .dev-badge {
+    width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+    background: rgba(10,132,255,0.16); color: var(--accent);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+  }
+  .dev-row.connected .dev-badge { background: rgba(48,209,88,0.20); color: var(--green); }
+
+  /* 极简左右位置切换 */
+  .pos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .pos-tile {
+    height: 48px; padding: 4px 6px; border-radius: 9px; border: 1.5px dashed var(--ctrl-b); background: var(--input);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; line-height: 1.25; font-size: 12px; color: var(--sub); cursor: pointer;
+    overflow: hidden; transition: border-color 160ms, background-color 160ms, transform 180ms;
+  }
+  .pos-tile .t-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 600; }
+  .pos-tile .t-role { font-size: 10px; opacity: 0.85; }
+  .pos-tile:hover { border-color: var(--accent); color: var(--text); }
+  .pos-tile:active { transform: scale(0.96); }
+  .pos-tile.host { border: 1.5px solid rgba(10,132,255,0.55); background: rgba(10,132,255,0.16); color: var(--text); font-weight: 600; cursor: default; }
+  .pos-tile.active { border: 1.5px solid rgba(48,209,88,0.65); background: rgba(48,209,88,0.16); color: var(--green); font-weight: 600; cursor: grab; }
+  .pos-tile.active:active { cursor: grabbing; }
+  .pos-tile.drop-hover { border: 1.5px solid var(--accent); background: rgba(10,132,255,0.22); color: #fff; transform: scale(1.03); }
+
+  /* 底部文件拖拽快传区（撑满剩余空间，便于拖拽文件） */
+  .drop-bar {
+    flex: 1; min-height: 120px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    border: 1.5px dashed var(--ctrl-b); border-radius: 12px; background: var(--input);
+    padding: 16px 14px; text-align: center; cursor: pointer; font-size: 12.5px; color: var(--sub);
+    transition: border-color 180ms, background-color 180ms;
+  }
+  .recv-toast {
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; border-radius: 10px;
+    background: rgba(48, 209, 88, 0.12); border: 1px solid rgba(48, 209, 88, 0.36);
+  }
+  .recv-toast.show { display: flex; }
+  .link-btn {
+    background: none; border: none; padding: 0; color: var(--accent); cursor: pointer;
+    font-size: 11px; text-decoration: underline; text-underline-offset: 2px;
+  }
+  .drop-bar:hover { border-color: var(--accent); color: var(--text); }
+  .drop-bar.dragover { border-color: var(--accent); background: rgba(10,132,255,0.16); color: var(--text); }
+  .drop-icon { opacity: 0.72; color: var(--accent); }
+  .prog { width: 82%; max-width: 240px; height: 3px; border-radius: 99px; background: var(--hair); overflow: hidden; margin-top: 4px; }
+  .prog-in { height: 100%; width: 0%; background: var(--accent); transition: width 160ms; }
+  .drop-bar.done .prog-in { background: var(--green); }
+
+  /* 开关与设置行 */
+  .view { display: none; flex-direction: column; gap: 10px; }
+  .view.active { display: flex; }
+  #viewHome.active { flex: 1; }
+  .pair-code {
+    display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 15px; font-weight: 700; letter-spacing: 2px;
+    padding: 2px 8px; border-radius: 6px; background: rgba(10,132,255,0.18); color: var(--text);
+  }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--hair); }
+  .srow:last-child { border-bottom: 0; padding-bottom: 0; }
+  .srow:first-child { padding-top: 0; }
+
+  .sw { position: relative; display: inline-block; width: 34px; height: 19px; flex-shrink: 0; }
+  .sw input { opacity: 0; width: 0; height: 0; }
+  .sl { position: absolute; inset: 0; cursor: pointer; border-radius: 99px; background: var(--ctrl); border: 1px solid var(--ctrl-b); transition: 200ms; }
+  .sl:before { content: ""; position: absolute; width: 13px; height: 13px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: 200ms; }
+  .sw input:checked + .sl { background: var(--accent); border-color: var(--accent); }
+  .sw input:checked + .sl:before { transform: translateX(15px); }
+
+  input[type="text"], input[type="number"] {
+    height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--ctrl-b);
+    background: var(--input); color: var(--text); font-size: 12px; outline: none;
+  }
+  details summary { cursor: pointer; font-size: 12px; color: var(--sub); padding: 2px 0; }
+  .log-mini {
+    margin-top: 8px; background: rgba(10,12,18,0.85); color: #cbd5e1; border-radius: 8px;
+    padding: 8px; height: 130px; overflow-y: auto; font-size: 10.5px; line-height: 1.45;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: text;
+  }
+  .count-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 18px; padding: 0 6px; border-radius: 99px;
+    font-size: 11px; font-weight: 600;
+    background: rgba(10, 132, 255, 0.16); color: var(--accent);
+  }
+  .paired-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 9px; border-radius: 9px; background: var(--inset); border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .paired-row:last-child { margin-bottom: 0; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%) translateY(16px);
+    z-index: 1100; max-width: calc(100% - 36px); padding: 8px 14px; border-radius: 10px;
+    background: var(--card-glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--ctrl-b); color: var(--text); font-size: 12px; font-weight: 500;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.34); opacity: 0; pointer-events: none;
+    transition: opacity 180ms ease, transform 200ms cubic-bezier(.2,.9,.3,1);
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @keyframes modalPop {
+    from { opacity: 0; transform: scale(0.94) translateY(6px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @keyframes shakeX {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-5px); }
+    40%, 80% { transform: translateX(5px); }
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 999;
+    background: rgba(16, 17, 26, 0.60); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  :root[data-theme="light"] .modal-backdrop { background: rgba(226, 232, 240, 0.62); }
+  .modal-backdrop.show { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 344px; border-radius: 16px; padding: 20px 18px 16px;
+    background: var(--card-glass); backdrop-filter: blur(26px) saturate(165%); -webkit-backdrop-filter: blur(26px) saturate(165%);
+    border: 0.5px solid var(--ctrl-b);
+    box-shadow: inset 0 0.5px 0 var(--spec), 0 22px 54px rgba(0, 0, 0, 0.44);
+    display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+    animation: modalPop 200ms cubic-bezier(.2,.9,.3,1);
+  }
+  :root[data-material="solid"] .modal-card { background: var(--card); }
+  .pm-icon {
+    width: 40px; height: 40px; border-radius: 11px;
+    background: linear-gradient(145deg, #2B8CFF, #0A66E0); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 6px 16px rgba(10,132,255,0.30);
+  }
+  .pm-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+  .pm-desc { font-size: 12px; color: var(--sub); line-height: 1.45; }
+  .pm-digits {
+    display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin: 4px 0 2px;
+  }
+  .pm-digits.shake { animation: shakeX 280ms ease; }
+  .pm-sep { width: 6px; }
+  .pm-cell {
+    width: 42px; height: 48px; border-radius: 10px;
+    background: var(--inset); border: 1px solid var(--ctrl-b);
+    color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 22px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    box-shadow: inset 0 1px 0 var(--spec);
+  }
+  .pm-cell.show-code {
+    background: rgba(10, 132, 255, 0.14); border-color: rgba(10, 132, 255, 0.36);
+  }
+  input.pm-cell {
+    height: 48px !important; padding: 0 !important; text-align: center;
+    font-size: 21px !important; outline: none; transition: border-color 140ms, box-shadow 140ms;
+  }
+  input.pm-cell:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 2.5px rgba(10, 132, 255, 0.28);
+  }
+  .pm-bar { width: 100%; height: 3px; border-radius: 99px; background: var(--hair); overflow: hidden; margin-top: 2px; }
+  .pm-bar-in { height: 100%; width: 100%; background: var(--accent); transition: width 900ms linear; }
+  .pm-err { font-size: 11.5px; color: var(--red); min-height: 16px; }
+  .pm-actions { display: flex; gap: 8px; width: 100%; margin-top: 4px; }
+  .pm-actions .btn { flex: 1; height: 33px; border-radius: 9px; font-size: 12.5px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 顶部紧凑栏 -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="8" height="12" rx="2"/><rect x="14" y="8" width="8" height="12" rx="2"/><path d="M10 10h4"/></svg>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:13.5px;">Deskflow-Go</div>
+        <div class="status-pill"><span id="topDot" class="dot"></span><span id="topStatus">初始化…</span></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button id="btnPower" class="icon-btn" onclick="toggleEngine()" title="开启 / 关闭共享">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+      </button>
+      <button id="btnGear" class="icon-btn" onclick="toggleSettings()" title="设置（剪贴板 / 键位 / 外观）">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 1. 权限提醒（仅缺权限时出现） -->
+  <div id="permAlert" class="alert">
+    <div id="permMsg" style="font-size:12px;"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="openPerm('accessibility')">打开辅助功能</button>
+      <button class="btn" onclick="refreshState()">重新检测</button>
+    </div>
+  </div>
+
+  <!-- 2. 首次配对审批（对端发起连接后，必须点击同意才能互联） -->
+  <div id="reqAlert" class="alert alert-req">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div id="reqTitle" style="font-weight:600;font-size:13px;">新设备请求配对连接</div>
+      <span id="reqCode" class="pair-code">000 000</span>
+    </div>
+    <div id="reqDesc" class="caption">点击「同意连接」完成首次配对，之后将记住此设备</div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-ok" style="flex:1;" onclick="approvePeer()">同意连接</button>
+      <button class="btn btn-neutral" onclick="rejectPeer()">拒绝</button>
+    </div>
+  </div>
+
+  <!-- 主卡片视图 -->
+  <div id="viewHome" class="view active">
+    <div class="card">
+      <div class="card-title">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span>当前角色</span>
+          <span id="myRoleBadge" class="role-tag role-master">主控电脑</span>
+        </div>
+        <button id="btnFlipRole" class="btn" style="height:22px;padding:0 8px;font-size:11px;" onclick="flipRole()">切为被控</button>
+      </div>
+      <div id="myNameTag" class="caption mono" style="margin:-4px 0 8px;">-</div>
+      <div id="deviceList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>电脑左右位置</span>
+        <span class="caption">拖拽或点击调整位置</span>
+      </div>
+      <div class="pos-grid">
+        <div></div>
+        <div class="pos-tile" data-edge="top" onclick="setEdge('top')">上</div>
+        <div></div>
+        <div class="pos-tile" data-edge="left" onclick="setEdge('left')">左侧</div>
+        <div id="hostTile" class="pos-tile host">本机（主控）</div>
+        <div class="pos-tile" data-edge="right" onclick="setEdge('right')">右侧</div>
+        <div></div>
+        <div class="pos-tile" data-edge="bottom" onclick="setEdge('bottom')">下</div>
+        <div></div>
+      </div>
+    </div>
+
+    <div id="dropBar" class="drop-bar">
+      <div id="dropIdleView" style="display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;">
+        <svg class="drop-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <div id="dropLabel" style="font-weight:500;">拖入或点击文件发送给对端</div>
+        <div id="dropSub" class="caption">文字与截图自动同步 · <button class="link-btn" onclick="event.stopPropagation();apiPost('/api/open-inbox')">查看接收文件夹</button></div>
+        <div class="prog"><div id="dropFill" class="prog-in"></div></div>
+      </div>
+
+      <div id="dropDoneView" style="display:none;flex-direction:column;align-items:center;gap:8px;width:100%;" onclick="event.stopPropagation()">
+        <div style="display:flex;align-items:center;gap:6px;color:var(--green);font-weight:600;font-size:13px;">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+          <span id="doneTitle">传输成功</span>
+        </div>
+        <div id="doneFile" class="caption" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);"></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:2px;">
+          <button id="doneOpenBtn" class="btn btn-ok" style="height:26px;padding:0 11px;font-size:11.5px;" onclick="event.stopPropagation();apiPost('/api/open-inbox')">打开文件目录</button>
+          <button id="doneCloseBtn" class="btn btn-neutral" style="height:26px;padding:0 10px;font-size:11.5px;" onclick="event.stopPropagation();dismissTransferDone()">关闭 (10s)</button>
+        </div>
+      </div>
+      <input id="fileInput" type="file" multiple style="display:none;" />
+    </div>
+  </div>
+
+  <!-- 设置视图（从右上角齿轮或顶部菜单栏进入） -->
+  <div id="viewSettings" class="view">
+    <div class="card">
+      <div class="card-title">
+        <span>共享功能开关</span>
+        <button class="btn" style="height:22px;padding:0 8px;" onclick="openHomeView()">返回</button>
+      </div>
+      <div class="srow">
+        <div><div>剪贴板共享</div><div class="caption">文字与截图按最新覆盖跨机同步</div></div>
+        <label class="sw"><input id="sClip" type="checkbox" onchange="patch({clipboardEnabled:this.checked})" /><span class="sl"></span></label>
+      </div>
+      <div class="srow">
+        <div><div>高清无损 PNG 截图</div><div class="caption">截图直接跨机粘贴</div></div>
+        <label class="sw"><input id="sPNG" type="checkbox" onchange="patch({clipboardPNG:this.checked})" /><span class="sl"></span></label>
+      </div>
+      <div class="srow">
+        <div><div>跨机文件传输</div><div class="caption">拖入底部框发送至对端接收目录</div></div>
+        <label class="sw"><input id="sFile" type="checkbox" onchange="patch({fileTransfer:this.checked})" /><span class="sl"></span></label>
+      </div>
+      <div class="srow">
+        <div><div>Mac ↔ Win 互换 Cmd/Ctrl</div><div class="caption">双 Mac 时关闭，连 Win 时打开</div></div>
+        <label class="sw"><input id="sSwap" type="checkbox" onchange="patch({swapCmdCtrl:this.checked})" /><span class="sl"></span></label>
+      </div>
+      <div class="srow">
+        <div><div>启动时自动重连</div><div class="caption">打开即自动发现或连接上次设备</div></div>
+        <label class="sw"><input id="sAutoConn" type="checkbox" onchange="patch({autoConnect:this.checked})" /><span class="sl"></span></label>
+      </div>
+      <div class="srow">
+        <div style="min-width:0;flex:1;">
+          <div>文件接收目录</div>
+          <div id="sInboxPath" class="caption mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">~/Downloads/DeskflowInbox</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button class="btn" onclick="pickInbox()">更改</button>
+          <button class="btn" onclick="apiPost('/api/open-inbox')">打开</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>外观</span></div>
+      <div class="srow">
+        <div>通透玻璃材质</div>
+        <label class="sw"><input id="sGlass" type="checkbox" onchange="setMaterial(this.checked?'glass':'solid', true)" /><span class="sl"></span></label>
+      </div>
+      <div class="srow">
+        <div>深色模式</div>
+        <label class="sw"><input id="sDark" type="checkbox" onchange="setTheme(this.checked?'dark':'light', true)" /><span class="sl"></span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span>已配对电脑</span>
+          <span id="pairedCount" class="count-pill">0</span>
+        </div>
+        <button id="btnClearPaired" class="btn btn-neutral" style="height:22px;padding:0 8px;font-size:11px;display:none;" onclick="revokeAllPeers()">清空全部</button>
+      </div>
+      <div id="trustedList"></div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>高级：手动输入 IP 连接 / 运行日志</summary>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <input id="manualIP" type="text" placeholder="手动输入对端 IP" style="flex:1;" />
+          <button class="btn btn-primary" onclick="connectManual()">连接</button>
+        </div>
+        <div id="miniLog" class="log-mini"></div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div id="appToast" class="toast"></div>
+
+<!-- 首次配对模态弹窗（与客户端统一 KXSW 玻璃视觉，零加密术语） -->
+<div id="pairModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="pm-icon">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="8" height="12" rx="2"/><rect x="14" y="8" width="8" height="12" rx="2"/><path d="M10 10h4"/></svg>
+    </div>
+    <div id="pmTitle" class="pm-title">新设备请求连接</div>
+    <div id="pmDesc" class="pm-desc">如果这是你的设备，请在对方电脑上输入下方配对码</div>
+
+    <div id="pmServerBox" style="display:none;flex-direction:column;align-items:center;gap:6px;width:100%;">
+      <div id="pmCodeDigits" class="pm-digits">
+        <div class="pm-cell show-code">0</div><div class="pm-cell show-code">0</div><div class="pm-cell show-code">0</div>
+        <div class="pm-sep"></div>
+        <div class="pm-cell show-code">0</div><div class="pm-cell show-code">0</div><div class="pm-cell show-code">0</div>
+      </div>
+      <div class="pm-bar"><div id="pmTimerBar" class="pm-bar-in"></div></div>
+      <div id="pmTimer" class="caption">有效时间 120 秒 · 配对成功后将自动记住此电脑</div>
+    </div>
+
+    <div id="pmClientBox" style="display:none;flex-direction:column;align-items:center;gap:6px;width:100%;">
+      <div id="pmInputDigits" class="pm-digits">
+        <input class="pm-cell" type="text" inputmode="numeric" maxlength="1" data-idx="0" />
+        <input class="pm-cell" type="text" inputmode="numeric" maxlength="1" data-idx="1" />
+        <input class="pm-cell" type="text" inputmode="numeric" maxlength="1" data-idx="2" />
+        <div class="pm-sep"></div>
+        <input class="pm-cell" type="text" inputmode="numeric" maxlength="1" data-idx="3" />
+        <input class="pm-cell" type="text" inputmode="numeric" maxlength="1" data-idx="4" />
+        <input class="pm-cell" type="text" inputmode="numeric" maxlength="1" data-idx="5" />
+      </div>
+      <div id="pmErr" class="pm-err"></div>
+    </div>
+
+    <div class="pm-actions">
+      <button id="pmCancelBtn" class="btn btn-neutral" onclick="cancelPair()">拒绝连接</button>
+      <button id="pmSubmitBtn" class="btn btn-primary" style="display:none;" onclick="submitPairCode()">确认配对</button>
+    </div>
+  </div>
+</div>
+<script>
+const TOKEN = "__DF_TOKEN__";
+let appState = { config: {}, status: {}, trusted: {}, logs: [] };
+let inSettings = false;
+
+async function apiGet(u) { const r = await fetch(u, { headers: { "X-DF-Token": TOKEN } }); return r.json(); }
+async function apiPost(u, b) {
+  const r = await fetch(u, { method: "POST", headers: { "X-DF-Token": TOKEN, "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : "{}" });
+  return r.json();
+}
+
+function setMaterial(m, persist = false) {
+  const v = m === "solid" ? "solid" : "glass";
+  document.documentElement.dataset.material = v;
+  localStorage.setItem("dfg_material", v);
+  document.getElementById("sGlass").checked = v === "glass";
+  if (persist) patch({ material: v });
+}
+function setTheme(t, persist = false) {
+  const v = t === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = v;
+  localStorage.setItem("dfg_theme", v);
+  document.getElementById("sDark").checked = v === "dark";
+  try { window.webkit?.messageHandlers?.setTheme?.postMessage(v); } catch {}
+  try { if (typeof window.setNativeTheme === "function") window.setNativeTheme(v); } catch {}
+  if (persist) patch({ theme: v });
+}
+window.openSettingsView = function() {
+  inSettings = true;
+  document.getElementById("viewHome").classList.remove("active");
+  document.getElementById("viewSettings").classList.add("active");
+  document.getElementById("btnGear").classList.add("active");
+};
+window.openHomeView = function() {
+  inSettings = false;
+  document.getElementById("viewSettings").classList.remove("active");
+  document.getElementById("viewHome").classList.add("active");
+  document.getElementById("btnGear").classList.remove("active");
+};
+function toggleSettings() { inSettings ? window.openHomeView() : window.openSettingsView(); }
+
+async function patch(p) {
+  await apiPost("/api/config", { ...appState.config, ...p });
+  await refreshState();
+}
+function setEdge(edge) { patch({ clientEdge: edge }); }
+async function flipRole() {
+  const next = appState.config.mode === "server" ? "client" : "server";
+  await apiPost("/api/config", { ...appState.config, mode: next });
+  await apiPost("/api/restart");
+  await refreshState();
+}
+async function toggleEngine() {
+  const res = await apiPost(appState.status.running ? "/api/stop" : "/api/start");
+  if (res.error) showToast(res.error);
+  await refreshState();
+}
+async function pickInbox() { const res = await apiPost("/api/pick-inbox"); if (res.ok) await refreshState(); }
+async function openPerm(kind) { await apiPost("/api/permissions/open", { kind }); }
+function pairCodeFromFPs(fpA, fpB) {
+  if (!fpA || !fpB) return "";
+  const s = [fpA.toUpperCase(), fpB.toUpperCase()].sort().join("|");
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const num = String(h % 1000000).padStart(6, "0");
+  return num.slice(0, 3) + " " + num.slice(3);
+}
+
+async function approvePeer() {
+  const fp = appState.status.untrustedPeer;
+  if (!fp) return;
+  const peers = appState.status.discoveredPeers || [];
+  const matched = peers.find(p => (p.fingerprint || "").toUpperCase() === fp.toUpperCase());
+  const label = (matched && matched.name) ? matched.name : "已同意互联设备";
+  await apiPost("/api/tls/trust", { fingerprint: fp, label });
+  await refreshState();
+}
+function dismissRecvToast() {
+  window._dismissedRecvID = window._latestRecvID;
+  document.getElementById("recvToast").classList.remove("show");
+}
+let _toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById("appToast");
+  if (!t || !msg) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+let _activePairId = "";
+let _pairSubmitting = false;
+
+function getPairInputCells() {
+  return [...document.querySelectorAll("#pmInputDigits input.pm-cell")];
+}
+function getPairInputCode() {
+  return getPairInputCells().map(i => (i.value || "").replace(/\D/g, "")).join("");
+}
+function clearPairInputs() {
+  const cells = getPairInputCells();
+  cells.forEach(i => i.value = "");
+  if (cells[0]) cells[0].focus();
+}
+
+function renderPairingModal(p) {
+  const modal = document.getElementById("pairModal");
+  if (!p || !p.active) {
+    modal.classList.remove("show");
+    _activePairId = "";
+    _pairSubmitting = false;
+    return;
+  }
+  const isNew = _activePairId !== p.pairId;
+  _activePairId = p.pairId || "";
+  modal.classList.add("show");
+
+  const srvBox = document.getElementById("pmServerBox");
+  const cliBox = document.getElementById("pmClientBox");
+  const cancelBtn = document.getElementById("pmCancelBtn");
+  const submitBtn = document.getElementById("pmSubmitBtn");
+
+  if (p.role === "server") {
+    document.getElementById("pmTitle").textContent = `${p.peerName || "附近设备"} 请求连接这台电脑`;
+    document.getElementById("pmDesc").textContent = "如果这是你的设备，请在对方电脑上输入下方 6 位配对码";
+    const c = (p.code || "000000").replace(/\D/g, "").padEnd(6, "0");
+    const cells = document.querySelectorAll("#pmCodeDigits .pm-cell");
+    cells.forEach((el, idx) => { el.textContent = c[idx] || "0"; });
+    const leftSec = Math.max(0, Math.round((p.expiresAt || 0) - Date.now() / 1000));
+    document.getElementById("pmTimer").textContent = `有效时间 ${leftSec} 秒 · 配对成功后将自动记住此电脑`;
+    const pct = Math.max(0, Math.min(100, (leftSec / 120) * 100));
+    document.getElementById("pmTimerBar").style.width = pct + "%";
+    srvBox.style.display = "flex";
+    cliBox.style.display = "none";
+    cancelBtn.textContent = "拒绝连接";
+    submitBtn.style.display = "none";
+    if (isNew) setTimeout(() => cancelBtn.focus(), 40);
+  } else {
+    document.getElementById("pmTitle").textContent = `连接到 ${p.peerName || "目标电脑"}`;
+    document.getElementById("pmDesc").textContent = "请输入对方屏幕上显示的 6 位配对码";
+    srvBox.style.display = "none";
+    cliBox.style.display = "flex";
+    cancelBtn.textContent = "取消";
+    submitBtn.style.display = "inline-flex";
+    if (isNew) {
+      document.getElementById("pmErr").textContent = "";
+      setTimeout(() => clearPairInputs(), 40);
+    }
+    if (p.errorMsg) {
+      document.getElementById("pmErr").textContent = p.errorMsg;
+    }
+  }
+}
+
+async function submitPairCode() {
+  if (_pairSubmitting) return;
+  const code = getPairInputCode();
+  if (code.length !== 6) {
+    document.getElementById("pmErr").textContent = "请输入完整的 6 位数字";
+    const firstEmpty = getPairInputCells().find(i => !i.value) || getPairInputCells()[0];
+    if (firstEmpty) firstEmpty.focus();
+    return;
+  }
+  _pairSubmitting = true;
+  const btn = document.getElementById("pmSubmitBtn");
+  btn.disabled = true; btn.textContent = "验证中…";
+  document.getElementById("pmErr").textContent = "";
+  try {
+    const res = await apiPost("/api/pair/submit", { pairId: _activePairId, code });
+    if (!res.ok) {
+      document.getElementById("pmErr").textContent = res.error || "配对码不正确";
+      const box = document.getElementById("pmInputDigits");
+      box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
+      clearPairInputs();
+    } else {
+      showToast("配对成功，已记住此电脑");
+    }
+  } finally {
+    _pairSubmitting = false;
+    btn.disabled = false; btn.textContent = "确认配对";
+    await refreshState();
+  }
+}
+
+async function cancelPair() {
+  await apiPost("/api/pair/cancel", { pairId: _activePairId });
+  document.getElementById("pairModal").classList.remove("show");
+  _activePairId = "";
+  await refreshState();
+}
+
+async function revokeAllPeers() {
+  await apiPost("/api/tls/revoke-all");
+  showToast("已清空所有配对记录，下次连接需重新配对");
+  await refreshState();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const cells = getPairInputCells();
+  cells.forEach((inp, idx) => {
+    inp.addEventListener("input", () => {
+      const digits = (inp.value || "").replace(/\D/g, "");
+      if (digits.length > 1) {
+        digits.slice(0, 6).split("").forEach((ch, j) => { if (cells[j]) cells[j].value = ch; });
+        if (getPairInputCode().length === 6) submitPairCode();
+        else if (cells[Math.min(digits.length, 5)]) cells[Math.min(digits.length, 5)].focus();
+        return;
+      }
+      inp.value = digits;
+      if (digits && idx < 5) cells[idx + 1].focus();
+      if (getPairInputCode().length === 6) submitPairCode();
+    });
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Backspace" && !inp.value && idx > 0) {
+        cells[idx - 1].value = "";
+        cells[idx - 1].focus();
+        e.preventDefault();
+      } else if (e.key === "Enter") {
+        submitPairCode();
+      } else if (e.key === "Escape") {
+        cancelPair();
+      }
+    });
+    inp.addEventListener("paste", e => {
+      const txt = (e.clipboardData || window.clipboardData).getData("text") || "";
+      const digits = txt.replace(/\D/g, "").slice(0, 6);
+      if (digits) {
+        e.preventDefault();
+        digits.split("").forEach((ch, j) => { if (cells[j]) cells[j].value = ch; });
+        if (digits.length === 6) submitPairCode();
+        else if (cells[Math.min(digits.length, 5)]) cells[Math.min(digits.length, 5)].focus();
+      }
+    });
+  });
+});
+
+async function rejectPeer() {
+  await apiPost("/api/tls/reject");
+  await refreshState();
+}
+async function connectManual() {
+  const ip = document.getElementById("manualIP").value.trim();
+  if (!ip) return;
+  const res = await apiPost("/api/connect", { ip, port: appState.config.port || 24800 });
+  if (res.error) showToast(res.error);
+  window.openHomeView();
+  await refreshState();
+}
+
+async function refreshState() {
+  appState = await apiGet("/api/state");
+  render();
+}
+
+function render() {
+  const c = appState.config || {}, s = appState.status || {};
+  if (s.version) document.title = "Deskflow-Go v" + s.version;
+  const dot = document.getElementById("topDot");
+  const st = document.getElementById("topStatus");
+  const pwr = document.getElementById("btnPower");
+  pwr.classList.toggle("on", !!s.running);
+
+  const isMaster = c.mode === "server";
+  const rb = document.getElementById("myRoleBadge");
+  rb.className = "role-tag " + (isMaster ? "role-master" : "role-slave");
+  rb.textContent = isMaster ? "主控电脑（出键鼠）" : "被控电脑（收键鼠）";
+  document.getElementById("btnFlipRole").textContent = isMaster ? "切为被控" : "切为主控";
+  document.getElementById("hostTile").innerHTML = `<span class="t-name">本机</span><span class="t-role">${isMaster ? "主控" : "被控"}</span>`;
+
+  if (!s.running) { dot.className = "dot"; st.textContent = isMaster ? "主控端 · 已暂停" : "被控端 · 已暂停"; }
+  else if (s.connected) {
+    dot.className = "dot ok";
+    st.textContent = isMaster ? `主控中 → ${s.peerName}（被控）` : `被控中 ← ${s.peerName}（主控）`;
+  } else {
+    dot.className = "dot run";
+    if (isMaster) {
+      st.textContent = s.untrustedPeer ? "收到新设备配对请求，请确认" : "主控端 · 等待被控电脑连接…";
+    } else {
+      st.textContent = c.serverHost ? "正在连接目标电脑…" : "被控端 · 请选择要连接的电脑";
+    }
+  }
+
+  const ips = (s.localIPs && s.localIPs.length) ? s.localIPs[0] : "";
+  document.getElementById("myNameTag").textContent = ips ? `${c.computerName} (${ips})` : (c.computerName || "-");
+
+  // Alerts
+  document.getElementById("permAlert").classList.toggle("show", !s.permOK && !!s.permMessage);
+  document.getElementById("permMsg").textContent = s.permMessage || "";
+  // Hide legacy inline alert; use the new modal pairing dialog
+  document.getElementById("reqAlert").classList.remove("show");
+  renderPairingModal(s.pairing || null);
+
+  // Device list
+  const dl = document.getElementById("deviceList");
+  dl.innerHTML = "";
+  if (s.connected) {
+    const row = document.createElement("div");
+    row.className = "dev-row connected";
+    const peerRole = isMaster ? "被控电脑" : "主控电脑";
+    row.innerHTML = `<div class="dev-info"><div class="dev-badge">${(s.peerOS||"PC").slice(0,3).toUpperCase()}</div><div><strong>${s.peerName}</strong> <span class="role-tag ${isMaster?'role-slave':'role-master'}" style="margin-left:4px;">${peerRole}</span><div class="caption">${s.remoteActive ? "当前光标位于对方屏幕" : "已安全互联"}</div></div></div>`;
+    const btn = document.createElement("button");
+    btn.className = "btn btn-neutral"; btn.textContent = "断开";
+    btn.onclick = () => toggleEngine();
+    row.appendChild(btn);
+    dl.appendChild(row);
+  } else {
+    const peers = s.discoveredPeers || [];
+    if (peers.length === 0) {
+      dl.innerHTML = `<div class="muted" style="padding:8px 2px;">正在扫描同一 Wi-Fi / 局域网下的电脑…<br><span class="caption">请在另一台电脑也打开 Deskflow-Go</span></div>`;
+    } else {
+      peers.forEach(p => {
+        const row = document.createElement("div");
+        row.className = "dev-row";
+        row.innerHTML = `<div class="dev-info"><div class="dev-badge">${(p.os||"PC").slice(0,3).toUpperCase()}</div><div><strong>${p.name}</strong><div class="caption mono">${p.ip}</div></div></div>`;
+        const isWaiting = !isMaster && s.running && c.serverHost === p.ip;
+        const pCode = isWaiting ? pairCodeFromFPs(s.fingerprint, p.fingerprint) : "";
+        if (isWaiting) {
+          row.innerHTML = `<div class="dev-info"><div class="dev-badge">${(p.os||"PC").slice(0,3).toUpperCase()}</div><div><strong>${p.name}</strong><div class="caption">等待对方同意配对${pCode ? " · 配对码 " + pCode : ""}</div></div></div>`;
+        }
+        const btn = document.createElement("button");
+        btn.className = isWaiting ? "btn btn-neutral" : "btn btn-primary";
+        btn.textContent = isWaiting ? "取消" : "连接";
+        btn.onclick = async () => {
+          if (isWaiting) {
+            await toggleEngine();
+            return;
+          }
+          btn.textContent = "发起配对…"; btn.disabled = true;
+          const res = await apiPost("/api/connect", { ip: p.ip, port: p.port, fingerprint: p.fingerprint, name: p.name });
+          if (res.error) showToast(res.error);
+          await refreshState();
+        };
+        row.appendChild(btn);
+        dl.appendChild(row);
+      });
+    }
+  }
+
+  // Screen position tiles
+  const edgeNames = { top: "上方", left: "左侧", right: "右侧", bottom: "下方" };
+  document.querySelectorAll(".pos-tile[data-edge]").forEach(el => {
+    const active = el.dataset.edge === c.clientEdge;
+    el.classList.toggle("active", active);
+    el.draggable = active;
+    if (active) {
+      const roleTxt = isMaster ? "被控" : "主控";
+      const labelTxt = s.connected ? s.peerName : "对端电脑";
+      el.innerHTML = `<span class="t-name" title="${labelTxt}">${labelTxt}</span><span class="t-role">${roleTxt}</span>`;
+    } else {
+      el.textContent = edgeNames[el.dataset.edge];
+    }
+  });
+
+  // Settings sync
+  document.getElementById("sClip").checked = !!c.clipboardEnabled;
+  document.getElementById("sPNG").checked = !!c.clipboardPNG;
+  document.getElementById("sFile").checked = !!c.fileTransfer;
+  document.getElementById("sSwap").checked = !!c.swapCmdCtrl;
+  document.getElementById("sAutoConn").checked = !!c.autoConnect;
+  if (c.material && document.documentElement.dataset.material !== c.material) setMaterial(c.material, false);
+  if (c.theme && document.documentElement.dataset.theme !== c.theme) setTheme(c.theme, false);
+  const ipEl = document.getElementById("sInboxPath");
+  if (ipEl) { ipEl.textContent = c.fileInboxDir || ""; ipEl.title = c.fileInboxDir || ""; }
+
+  // Paired computers management card
+  const tl = document.getElementById("trustedList");
+  const entries = Object.entries(appState.trusted || {});
+  const pcEl = document.getElementById("pairedCount");
+  if (pcEl) pcEl.textContent = `${entries.length} 台`;
+  const clrBtn = document.getElementById("btnClearPaired");
+  if (clrBtn) clrBtn.style.display = entries.length >= 2 ? "inline-flex" : "none";
+  tl.innerHTML = "";
+  if (entries.length === 0) {
+    tl.innerHTML = `<div class="caption" style="padding:4px 2px;">暂无已配对的电脑，首次连接时需输入 6 位配对码</div>`;
+  } else {
+    entries.forEach(([fp, label]) => {
+      const r = document.createElement("div");
+      r.className = "paired-row";
+      r.innerHTML = `<div style="min-width:0;flex:1;"><div style="font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label || "已配对电脑"}</div><div class="caption">已记住 · 下次自动连接</div></div>`;
+      const b = document.createElement("button");
+      b.className = "btn btn-danger"; b.style.height = "24px"; b.style.padding = "0 9px"; b.style.fontSize = "11px";
+      b.textContent = "取消配对";
+      b.onclick = async () => {
+        await apiPost("/api/tls/revoke", { fingerprint: fp });
+        showToast(`已取消与 ${label || "该电脑"} 的配对`);
+        await refreshState();
+      };
+      r.appendChild(b);
+      tl.appendChild(r);
+    });
+  }
+
+  // Unified dual-side live transfer progress + 10s auto-restore completion prompt
+  renderTransferUI(s.transfers || []);
+
+  // Mini log
+  const ml = document.getElementById("miniLog");
+  ml.innerHTML = (appState.logs || []).slice(-30).map(e => `[${e.time}] ${e.message}`).join("<br>");
+  ml.scrollTop = ml.scrollHeight;
+}
+
+// Drag & drop strip with dual-side live progress & 10s countdown completion view
+const db = document.getElementById("dropBar"), fi = document.getElementById("fileInput");
+const dlbl = document.getElementById("dropLabel"), dfill = document.getElementById("dropFill");
+const dsub = document.getElementById("dropSub");
+const origDrop = dlbl.textContent;
+const origSubHTML = dsub.innerHTML;
+
+let _xferActive = false;
+let _doneShownID = "";
+let _doneDismissedID = "";
+let _doneUntil = 0;
+let _doneTimer = null;
+
+function fmtBytes(n) {
+  if (!n || n < 1024) return (n || 0) + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+}
+
+function restoreDropIdle() {
+  db.classList.remove("done");
+  document.getElementById("dropDoneView").style.display = "none";
+  document.getElementById("dropIdleView").style.display = "flex";
+  dlbl.textContent = origDrop;
+  dsub.innerHTML = origSubHTML;
+  dfill.style.width = "0%";
+}
+
+function dismissTransferDone() {
+  if (_doneShownID) _doneDismissedID = _doneShownID;
+  _doneUntil = 0;
+  if (_doneTimer) { clearInterval(_doneTimer); _doneTimer = null; }
+  restoreDropIdle();
+}
+
+function startDoneCountdown(tr) {
+  _doneShownID = tr.id;
+  _doneUntil = Date.now() + 10000;
+  const isErr = tr.state === "error";
+  db.classList.toggle("done", !isErr);
+  document.getElementById("dropIdleView").style.display = "none";
+  document.getElementById("dropDoneView").style.display = "flex";
+  const isRecv = tr.direction === "recv";
+  const titleEl = document.getElementById("doneTitle");
+  titleEl.parentElement.style.color = isErr ? "var(--red)" : "var(--green)";
+  if (isErr) {
+    titleEl.textContent = isRecv ? "文件接收失败" : "文件发送失败";
+    document.getElementById("doneFile").textContent = `${tr.fileName}${tr.error ? " · " + tr.error : ""}`;
+    document.getElementById("doneOpenBtn").style.display = "none";
+  } else {
+    titleEl.textContent = isRecv ? "传输成功 · 文件已接收" : "传输成功 · 已发送至对端";
+    document.getElementById("doneFile").textContent = `${tr.fileName} (${fmtBytes(tr.totalBytes || tr.doneBytes)})`;
+    document.getElementById("doneOpenBtn").style.display = isRecv ? "inline-flex" : "none";
+  }
+
+  const updateTick = () => {
+    const left = Math.ceil((_doneUntil - Date.now()) / 1000);
+    if (left <= 0) {
+      dismissTransferDone();
+      return;
+    }
+    document.getElementById("doneCloseBtn").textContent = `关闭 (${left}s)`;
+  };
+  if (_doneTimer) clearInterval(_doneTimer);
+  updateTick();
+  _doneTimer = setInterval(updateTick, 250);
+}
+
+function renderTransferUI(transfers) {
+  const active = transfers.find(t => t.state === "transferring");
+  _xferActive = !!active;
+  if (active) {
+    if (_doneTimer) { clearInterval(_doneTimer); _doneTimer = null; }
+    db.classList.remove("done");
+    document.getElementById("dropDoneView").style.display = "none";
+    document.getElementById("dropIdleView").style.display = "flex";
+    const pct = active.totalBytes > 0 ? Math.min(100, Math.round((active.doneBytes * 100) / active.totalBytes)) : 0;
+    const verb = active.direction === "recv" ? "正在接收" : "正在发送";
+    dlbl.textContent = `${verb} ${active.fileName} · ${pct}%`;
+    dsub.textContent = `${fmtBytes(active.doneBytes)} / ${fmtBytes(active.totalBytes)}`;
+    dfill.style.width = pct + "%";
+    return;
+  }
+
+  const finished = transfers.filter(t => t.state === "done" || t.state === "error");
+  const latestDone = finished.length ? finished[0] : null;
+  if (latestDone && latestDone.id !== _doneDismissedID && latestDone.id !== _doneShownID) {
+    startDoneCountdown(latestDone);
+    return;
+  }
+
+  if (_doneUntil > Date.now()) {
+    return; // keep active 10s countdown visible
+  }
+  restoreDropIdle();
+}
+
+function sendFiles(files) {
+  [...files].forEach(file => {
+    const fd = new FormData(); fd.append("file", file);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload"); xhr.setRequestHeader("X-DF-Token", TOKEN);
+    _xferActive = true;
+    dlbl.textContent = `准备发送 ${file.name}…`;
+    xhr.onload = async () => {
+      try {
+        const res = JSON.parse(xhr.responseText);
+        if (!res.ok) showToast(res.error || "请先连接对端电脑");
+      } catch { showToast("发送失败"); }
+      await refreshState();
+    };
+    xhr.send(fd);
+  });
+}
+db.addEventListener("click", () => {
+  if (document.getElementById("dropDoneView").style.display === "flex") return;
+  fi.click();
+});
+fi.addEventListener("change", () => { if (fi.files.length) sendFiles(fi.files); fi.value = ""; });
+db.addEventListener("dragover", e => { e.preventDefault(); db.classList.add("dragover"); });
+db.addEventListener("dragleave", () => db.classList.remove("dragover"));
+db.addEventListener("drop", e => { e.preventDefault(); db.classList.remove("dragover"); if (e.dataTransfer.files.length) sendFiles(e.dataTransfer.files); });
+window.setDropHover = function(on) { db.classList.toggle("dragover", !!on); };
+window.sendLocalFiles = async function(paths) {
+  if (!paths || !paths.length) return;
+  _xferActive = true;
+  dlbl.textContent = `准备发送 (${paths.length} 个文件)…`;
+  try {
+    const res = await apiPost("/api/send-local-files", { paths });
+    if (!res.ok) showToast(res.error || "请先连接对端电脑");
+  } catch {
+    showToast("发送失败");
+  }
+  await refreshState();
+};
+
+// Enable drag-and-drop for screen position tiles (works connected or disconnected)
+document.querySelectorAll(".pos-tile[data-edge]").forEach(tile => {
+  tile.addEventListener("dragstart", e => {
+    if (!tile.classList.contains("active")) { e.preventDefault(); return; }
+    e.dataTransfer.setData("text/plain", tile.dataset.edge);
+    e.dataTransfer.effectAllowed = "move";
+  });
+  tile.addEventListener("dragover", e => {
+    e.preventDefault();
+    if (!tile.classList.contains("active")) tile.classList.add("drop-hover");
+  });
+  tile.addEventListener("dragleave", () => tile.classList.remove("drop-hover"));
+  tile.addEventListener("drop", e => {
+    e.preventDefault();
+    tile.classList.remove("drop-hover");
+    setEdge(tile.dataset.edge);
+  });
+});
+
+function fitWindowsAppWindow() {
+  if (typeof window.setNativeTheme === "function") return;
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.setTheme) return;
+  if (!/Win/i.test(navigator.platform || navigator.userAgent || "")) return;
+  const availW = Math.max(360, screen.availWidth || 1280);
+  const availH = Math.max(480, screen.availHeight || 720);
+  const targetInnerW = Math.min(390, availW - 32);
+  const targetInnerH = Math.min(560, Math.max(460, availH - 64));
+  const applySize = () => {
+    const rawDw = window.outerWidth - window.innerWidth;
+    const rawDh = window.outerHeight - window.innerHeight;
+    const dw = (rawDw > 0 && rawDw < 60) ? rawDw : 16;
+    const dh = (rawDh > 0 && rawDh < 100) ? rawDh : 40;
+    const outW = Math.round(targetInnerW + dw);
+    const outH = Math.round(targetInnerH + dh);
+    try {
+      if (Math.abs(window.innerWidth - targetInnerW) > 8 || Math.abs(window.innerHeight - targetInnerH) > 12) {
+        window.resizeTo(outW, outH);
+      }
+      const curW = window.outerWidth || outW;
+      const curH = window.outerHeight || outH;
+      const left = Math.max(0, Math.round((availW - curW) / 2));
+      const top = Math.max(0, Math.round((availH - curH) / 2));
+      window.moveTo(left, top);
+    } catch {}
+  };
+  applySize();
+  setTimeout(applySize, 160);
+}
+
+(async () => {
+  fitWindowsAppWindow();
+  const initMat = document.documentElement.dataset.material === "solid" ? "solid" : "glass";
+  const initTheme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  setMaterial(initMat, false);
+  setTheme(initTheme, false);
+  if (location.hash === "#settings") window.openSettingsView();
+  await refreshState();
+  (async function pollLoop() {
+    while (true) {
+      await new Promise(r => setTimeout(r, _xferActive ? 300 : 1000));
+      try { await refreshState(); } catch {}
+    }
+  })();
+})();
+</script>
+</body>
+</html>
