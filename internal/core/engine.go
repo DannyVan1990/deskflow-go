@@ -26,7 +26,7 @@ import (
 	"deskflow-go/internal/tlsauth"
 )
 
-const AppVersion = "1.1.19"
+const AppVersion = "1.1.20"
 
 var errPairRequired = errors.New("peer requires fresh pairing")
 
@@ -297,6 +297,33 @@ func (e *Engine) Restart() error {
 // controlWriterLoop always drains ctrlHigh (Enter/Leave/Buttons/Keys/Ping) before sending
 // the single coalesced latest MouseMove frame, eliminating lag and post-leave ghost movement.
 func (e *Engine) controlWriterLoop(stopCh chan struct{}) {
+	const minMoveInterval = 8 * time.Millisecond // ~125 Hz cap prevents high-polling JSON/lock contention
+	var lastMoveSend time.Time
+	var moveTimer *time.Timer
+
+	stopTimer := func() {
+		if moveTimer != nil {
+			if !moveTimer.Stop() {
+				select {
+				case <-moveTimer.C:
+				default:
+				}
+			}
+		}
+	}
+	defer stopTimer()
+
+	flushMove := func() {
+		e.moveMu.Lock()
+		mov := e.pendingMov
+		e.pendingMov = nil
+		e.moveMu.Unlock()
+		if mov != nil {
+			lastMoveSend = time.Now()
+			_ = e.sendControlSync(protocol.MsgMouseMove, *mov)
+		}
+	}
+
 	for {
 		select {
 		case <-stopCh:
@@ -307,19 +334,31 @@ func (e *Engine) controlWriterLoop(stopCh chan struct{}) {
 		default:
 		}
 
+		var timerCh <-chan time.Time
+		if moveTimer != nil {
+			timerCh = moveTimer.C
+		}
+
 		select {
 		case <-stopCh:
 			return
 		case msg := <-e.ctrlHigh:
 			_ = e.sendControlSync(msg.msgType, msg.payload)
 		case <-e.moveWake:
-			e.moveMu.Lock()
-			mov := e.pendingMov
-			e.pendingMov = nil
-			e.moveMu.Unlock()
-			if mov != nil {
-				_ = e.sendControlSync(protocol.MsgMouseMove, *mov)
+			wait := minMoveInterval - time.Since(lastMoveSend)
+			if wait <= 0 {
+				stopTimer()
+				flushMove()
+			} else {
+				if moveTimer == nil {
+					moveTimer = time.NewTimer(wait)
+				} else {
+					stopTimer()
+					moveTimer.Reset(wait)
+				}
 			}
+		case <-timerCh:
+			flushMove()
 		}
 	}
 }
@@ -1175,6 +1214,17 @@ func (e *Engine) OnLocalKey(keyCode uint16, modifiers uint16, down bool) bool {
 	swapCmd := e.cfg.SwapCmdCtrl && (peerOS != "" && peerOS != runtime.GOOS)
 	e.mu.Unlock()
 	if swapCmd && keyCode != 0x31 {
+		// Swap standalone modifier keyCodes too so macOS g_inj_mod_flags stays in sync with key flags.
+		switch keyCode {
+		case 0x3B: // Left Control -> Left Command
+			keyCode = 0x37
+		case 0x3E: // Right Control -> Right Command
+			keyCode = 0x36
+		case 0x37: // Left Command -> Left Control
+			keyCode = 0x3B
+		case 0x36: // Right Command -> Right Control
+			keyCode = 0x3E
+		}
 		hasCtrl := (modifiers & 2) != 0
 		hasCmd := (modifiers & 8) != 0
 		modifiers &^= (2 | 8)

@@ -676,9 +676,9 @@ func winMouseHookProc(nCode int32, wParam uintptr, lParam uintptr) uintptr {
 			// Dynamic baseline via GetCursorPos + UIPI escape circuit breaker
 			var cur point
 			procGetCursorPos.Call(uintptr(unsafe.Pointer(&cur)))
-			if absInt(int(cur.X)-e.anchorX) > 6 || absInt(int(cur.Y)-e.anchorY) > 6 {
+			if absInt(int(cur.X)-e.anchorX) > 24 || absInt(int(cur.Y)-e.anchorY) > 24 {
 				e.escapeStreak++
-				if e.escapeStreak >= 2 {
+				if e.escapeStreak >= 5 {
 					// Elevated/UIPI window bypassed suppression: immediately fuse back to local to prevent dual cursors
 					atomic.StoreInt32(&e.remoteActive, 0)
 					if hwnd != 0 {

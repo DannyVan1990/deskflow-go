@@ -151,7 +151,8 @@ func (w *Watcher) pollOnce() {
 		w.mu.Unlock()
 		return
 	}
-	w.lastChange = cc
+	// Do NOT commit w.lastChange before the settle window expires or ReadPlatform succeeds,
+	// otherwise copies made inside the 800ms window or during OpenClipboard contention are permanently lost.
 	if !w.lastAppliedAt.IsZero() && time.Since(w.lastAppliedAt) < 800*time.Millisecond {
 		w.mu.Unlock()
 		return
@@ -161,7 +162,13 @@ func (w *Watcher) pollOnce() {
 	w.mu.Unlock()
 
 	item, ok, err := ReadPlatform(pngEnabled, maxBytes)
-	if err != nil || !ok || len(item.Data) == 0 || len(item.Data) > maxBytes {
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	w.lastChange = cc
+	w.mu.Unlock()
+	if !ok || len(item.Data) == 0 || len(item.Data) > maxBytes {
 		return
 	}
 	item.Hash = ComputeHash(item.Format, item.Data)
@@ -191,8 +198,8 @@ func (w *Watcher) ForcePush() {
 	w.mu.Lock()
 	// If local clipboard changeCount moved after the 800ms settle window, user copied something new locally.
 	if cc != 0 && cc != w.lastChange {
-		w.lastChange = cc
 		if w.lastAppliedAt.IsZero() || time.Since(w.lastAppliedAt) >= 800*time.Millisecond {
+			w.lastChange = cc
 			w.lastFromRemote = false
 		}
 	}

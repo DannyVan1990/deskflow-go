@@ -181,12 +181,20 @@ func writePlatformLocked(item Item) error {
 		return setHandleBytes(cfUnicodeText, buf)
 
 	case FormatPNG:
+		var pngErr, dibErr error
 		if cfPNG != 0 {
-			_ = setHandleBytes(cfPNG, item.Data)
+			pngErr = setHandleBytes(cfPNG, item.Data)
+		} else {
+			pngErr = errors.New("PNG clipboard format unavailable")
 		}
 		// Also write CF_DIB for legacy Win32 apps
 		if dib, err := pngToDIB(item.Data); err == nil {
-			_ = setHandleBytes(cfDIB, dib)
+			dibErr = setHandleBytes(cfDIB, dib)
+		} else {
+			dibErr = err
+		}
+		if pngErr != nil && dibErr != nil {
+			return pngErr
 		}
 		return nil
 

@@ -76,6 +76,7 @@ static void df_darwin_set_cursor_visible(int visible) {
     df_darwin_init_source();
     df_darwin_enable_bg_cursor();
     if (visible) {
+        atomic_store(&g_inj_btn_mask, 0);
         if (atomic_exchange(&g_cursor_hidden, 0) == 1) {
             CGDisplayShowCursor(CGMainDisplayID());
         }
