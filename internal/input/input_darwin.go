@@ -53,7 +53,8 @@ static long long now_ms(void) {
 
 static void df_darwin_init_source(void) {
     if (!g_inj_src) {
-        g_inj_src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+        // Use Private state (not HIDSystemState) so injected events never corrupt the physical keyboard's modifier/IME state
+        g_inj_src = CGEventSourceCreate(kCGEventSourceStatePrivate);
         if (g_inj_src) {
             CGEventSourceSetUserData(g_inj_src, DF_DARWIN_MAGIC);
             CGEventSourceSetLocalEventsSuppressionInterval(g_inj_src, 0.0);
@@ -106,7 +107,7 @@ static void df_darwin_set_cursor_visible(int visible) {
                 CGEventSetIntegerValueField(mr, kCGEventSourceUserData, DF_DARWIN_MAGIC);
                 CGEventSetType(mr, kCGEventFlagsChanged);
                 CGEventSetFlags(mr, 0);
-                CGEventPost(kCGHIDEventTap, mr);
+                CGEventPost(kCGSessionEventTap, mr);
                 CFRelease(mr);
             }
         }
@@ -529,7 +530,7 @@ static void df_darwin_inject_key(int keycode, int mods, int down) {
             CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
             CGEventSetType(e, kCGEventFlagsChanged);
             CGEventSetFlags(e, g_inj_mod_flags | g_inj_dev_flags | kCGEventFlagMaskNonCoalesced);
-            CGEventPost(kCGHIDEventTap, e);
+            CGEventPost(kCGSessionEventTap, e);
             CFRelease(e);
         }
         return;
@@ -543,7 +544,7 @@ static void df_darwin_inject_key(int keycode, int mods, int down) {
         if (mods & 4) f |= kCGEventFlagMaskAlternate | (g_inj_dev_flags & 0x00000060);
         if (mods & 8) f |= kCGEventFlagMaskCommand | (g_inj_dev_flags & 0x00000018);
         CGEventSetFlags(e, f);
-        CGEventPost(kCGHIDEventTap, e);
+        CGEventPost(kCGSessionEventTap, e);
         CFRelease(e);
     }
 }
