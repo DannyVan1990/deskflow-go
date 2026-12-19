@@ -43,6 +43,7 @@ static double g_last_click_x = 0.0, g_last_click_y = 0.0;
 static long long g_last_click_ms = 0;
 static int g_click_count = 1;
 static CGEventFlags g_inj_mod_flags = 0;
+static CGEventFlags g_inj_dev_flags = 0;
 
 static long long now_ms(void) {
     struct timeval tv;
@@ -97,8 +98,9 @@ static void df_darwin_set_cursor_visible(int visible) {
                 if (u) { CGEventPost(kCGHIDEventTap, u); CFRelease(u); }
             }
         }
-        if (g_inj_mod_flags != 0) {
+        if (g_inj_mod_flags != 0 || g_inj_dev_flags != 0) {
             g_inj_mod_flags = 0;
+            g_inj_dev_flags = 0;
             CGEventRef mr = CGEventCreateKeyboardEvent(g_inj_src, (CGKeyCode)56, false);
             if (mr) {
                 CGEventSetIntegerValueField(mr, kCGEventSourceUserData, DF_DARWIN_MAGIC);
@@ -479,6 +481,20 @@ static void df_darwin_inject_wheel(int dx, int dy) {
     }
 }
 
+static CGEventFlags darwin_dev_bit_for_kc(int kc) {
+    switch (kc) {
+        case 56: return (CGEventFlags)0x00000002; // NX_DEVICELSHIFTKEYMASK
+        case 60: return (CGEventFlags)0x00000004; // NX_DEVICERSHIFTKEYMASK
+        case 59: return (CGEventFlags)0x00000001; // NX_DEVICELCTLKEYMASK
+        case 62: return (CGEventFlags)0x00002000; // NX_DEVICERCTLKEYMASK
+        case 58: return (CGEventFlags)0x00000020; // NX_DEVICELALTKEYMASK
+        case 61: return (CGEventFlags)0x00000040; // NX_DEVICERALTKEYMASK
+        case 55: return (CGEventFlags)0x00000008; // NX_DEVICELCMDKEYMASK
+        case 54: return (CGEventFlags)0x00000010; // NX_DEVICERCMDKEYMASK
+        default: return 0;
+    }
+}
+
 static int is_darwin_mod_kc(int kc, CGEventFlags *bit) {
     if (kc == 56 || kc == 60) { *bit = kCGEventFlagMaskShift; return 1; }
     if (kc == 59 || kc == 62) { *bit = kCGEventFlagMaskControl; return 1; }
@@ -492,17 +508,27 @@ static void df_darwin_inject_key(int keycode, int mods, int down) {
     df_darwin_init_source();
     CGEventFlags modBit = 0;
     if (is_darwin_mod_kc(keycode, &modBit)) {
+        CGEventFlags devBit = darwin_dev_bit_for_kc(keycode);
         if (keycode == 57) {
             if (down) g_inj_mod_flags ^= kCGEventFlagMaskAlphaShift;
         } else {
-            if (down) g_inj_mod_flags |= modBit;
-            else g_inj_mod_flags &= ~modBit;
+            if (down) {
+                g_inj_mod_flags |= modBit;
+                g_inj_dev_flags |= devBit;
+            } else {
+                g_inj_dev_flags &= ~devBit;
+                // Only clear generic modifier mask when neither left nor right key for that modifier is held
+                if (modBit == kCGEventFlagMaskShift && (g_inj_dev_flags & 0x00000006) == 0) g_inj_mod_flags &= ~modBit;
+                else if (modBit == kCGEventFlagMaskControl && (g_inj_dev_flags & 0x00002001) == 0) g_inj_mod_flags &= ~modBit;
+                else if (modBit == kCGEventFlagMaskAlternate && (g_inj_dev_flags & 0x00000060) == 0) g_inj_mod_flags &= ~modBit;
+                else if (modBit == kCGEventFlagMaskCommand && (g_inj_dev_flags & 0x00000018) == 0) g_inj_mod_flags &= ~modBit;
+            }
         }
         CGEventRef e = CGEventCreateKeyboardEvent(g_inj_src, (CGKeyCode)keycode, down ? true : false);
         if (e) {
             CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
             CGEventSetType(e, kCGEventFlagsChanged);
-            CGEventSetFlags(e, g_inj_mod_flags);
+            CGEventSetFlags(e, g_inj_mod_flags | g_inj_dev_flags | kCGEventFlagMaskNonCoalesced);
             CGEventPost(kCGHIDEventTap, e);
             CFRelease(e);
         }
@@ -511,11 +537,11 @@ static void df_darwin_inject_key(int keycode, int mods, int down) {
     CGEventRef e = CGEventCreateKeyboardEvent(g_inj_src, (CGKeyCode)keycode, down ? true : false);
     if (e) {
         CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
-        CGEventFlags f = 0;
-        if (mods & 1) f |= kCGEventFlagMaskShift;
-        if (mods & 2) f |= kCGEventFlagMaskControl;
-        if (mods & 4) f |= kCGEventFlagMaskAlternate;
-        if (mods & 8) f |= kCGEventFlagMaskCommand;
+        CGEventFlags f = kCGEventFlagMaskNonCoalesced | (g_inj_mod_flags & kCGEventFlagMaskAlphaShift);
+        if (mods & 1) f |= kCGEventFlagMaskShift | (g_inj_dev_flags & 0x00000006);
+        if (mods & 2) f |= kCGEventFlagMaskControl | (g_inj_dev_flags & 0x00002001);
+        if (mods & 4) f |= kCGEventFlagMaskAlternate | (g_inj_dev_flags & 0x00000060);
+        if (mods & 8) f |= kCGEventFlagMaskCommand | (g_inj_dev_flags & 0x00000018);
         CGEventSetFlags(e, f);
         CGEventPost(kCGHIDEventTap, e);
         CFRelease(e);

@@ -26,7 +26,7 @@ import (
 	"deskflow-go/internal/tlsauth"
 )
 
-const AppVersion = "1.1.20"
+const AppVersion = "1.1.21"
 
 var errPairRequired = errors.New("peer requires fresh pairing")
 

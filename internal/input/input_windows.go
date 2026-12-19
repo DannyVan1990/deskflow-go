@@ -596,15 +596,19 @@ func (e *windowsEngine) applyCursorVisibleOnMsgThread(visible bool) {
 	e.mu.Unlock()
 	if stuckMods&1 != 0 {
 		sendVK(vkLShift, false)
+		sendVK(vkRShift, false)
 	}
 	if stuckMods&2 != 0 {
 		sendVK(vkLControl, false)
+		sendVK(vkRControl, false)
 	}
 	if stuckMods&4 != 0 {
 		sendVK(vkLMenu, false)
+		sendVK(vkRMenu, false)
 	}
 	if stuckMods&8 != 0 {
 		sendVK(vkLWin, false)
+		sendVK(vkRWin, false)
 	}
 	b := e.cachedBounds()
 	px := b.X + b.W/2
