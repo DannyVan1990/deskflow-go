@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"unsafe"
+
+	"deskflow-go/internal/sysqos"
 )
 
 var (
@@ -852,6 +854,7 @@ func (e *windowsEngine) StartCapture(handler EventHandler) error {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
+		sysqos.BoostHookThread()
 
 		tid, _, _ := procGetCurrentThreadId.Call()
 		e.mu.Lock()

@@ -588,6 +588,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"deskflow-go/internal/sysqos"
 )
 
 var (
@@ -708,6 +710,7 @@ func (e *darwinEngine) StartCapture(handler EventHandler) error {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
+		sysqos.BoostHookThread()
 		C.df_darwin_start_tap()
 		darwinMu.Lock()
 		darwinRunning = false

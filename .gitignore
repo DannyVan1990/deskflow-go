@@ -18,4 +18,5 @@ Thumbs.db
 # Runtime / WebView2 cache
 webview2-data/
 config.json
+
 *.zip

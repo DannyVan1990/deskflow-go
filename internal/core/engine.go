@@ -22,11 +22,12 @@ import (
 	"deskflow-go/internal/filexfer"
 	"deskflow-go/internal/input"
 	"deskflow-go/internal/netqos"
+	"deskflow-go/internal/sysqos"
 	"deskflow-go/internal/protocol"
 	"deskflow-go/internal/tlsauth"
 )
 
-const AppVersion = "1.1.23"
+const AppVersion = "1.1.24"
 
 var errPairRequired = errors.New("peer requires fresh pairing")
 
@@ -75,7 +76,8 @@ type Engine struct {
 	ctrlConn   net.Conn
 	ctrlHigh   chan ctrlOutMsg
 	moveMu     sync.Mutex
-	pendingMov *protocol.MouseMovePayload
+	pendingMov    protocol.MouseMovePayload
+	hasPendingMov bool
 	moveWake   chan struct{}
 
 	dataMu   sync.Mutex
@@ -236,6 +238,7 @@ func (e *Engine) Start() error {
 	stopCh := e.stopCh
 	e.mu.Unlock()
 
+	sysqos.ProtectProcess()
 	go e.controlWriterLoop(stopCh)
 
 	if cfg.ClipboardEnabled {
@@ -297,6 +300,10 @@ func (e *Engine) Restart() error {
 // controlWriterLoop always drains ctrlHigh (Enter/Leave/Buttons/Keys/Ping) before sending
 // the single coalesced latest MouseMove frame, eliminating lag and post-leave ghost movement.
 func (e *Engine) controlWriterLoop(stopCh chan struct{}) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	sysqos.BoostInputThread()
+
 	const minMoveInterval = 8 * time.Millisecond // ~125 Hz cap prevents high-polling JSON/lock contention
 	var lastMoveSend time.Time
 	var moveTimer *time.Timer
@@ -315,12 +322,13 @@ func (e *Engine) controlWriterLoop(stopCh chan struct{}) {
 
 	flushMove := func() {
 		e.moveMu.Lock()
+		has := e.hasPendingMov
 		mov := e.pendingMov
-		e.pendingMov = nil
+		e.hasPendingMov = false
 		e.moveMu.Unlock()
-		if mov != nil {
+		if has {
 			lastMoveSend = time.Now()
-			_ = e.sendControlSync(protocol.MsgMouseMove, *mov)
+			_ = e.sendControlSync(protocol.MsgMouseMove, mov)
 		}
 	}
 
@@ -366,7 +374,7 @@ func (e *Engine) controlWriterLoop(stopCh chan struct{}) {
 func (e *Engine) enqueueHigh(msgType protocol.MsgType, v any) {
 	if msgType == protocol.MsgLeave {
 		e.moveMu.Lock()
-		e.pendingMov = nil
+		e.hasPendingMov = false
 		e.moveMu.Unlock()
 	}
 	select {
@@ -378,7 +386,8 @@ func (e *Engine) enqueueHigh(msgType protocol.MsgType, v any) {
 
 func (e *Engine) enqueueMouseMove(p protocol.MouseMovePayload) {
 	e.moveMu.Lock()
-	e.pendingMov = &p
+	e.pendingMov = p
+	e.hasPendingMov = true
 	e.moveMu.Unlock()
 	select {
 	case e.moveWake <- struct{}{}:
