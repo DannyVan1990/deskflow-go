@@ -29,7 +29,8 @@ static atomic_int g_mos_running = 0;
 static void df_darwin_set_mos_running(int running) {
     atomic_store(&g_mos_running, running ? 1 : 0);
 }
-static CGEventSourceRef g_inj_src = NULL;
+static CGEventSourceRef g_kbd_src = NULL;
+static CGEventSourceRef g_mouse_src = NULL;
 static atomic_int g_remote_active = 0;
 static atomic_int g_cursor_hidden = 0;
 static int g_sx = 0, g_sy = 0, g_sw = 1920, g_sh = 1080;
@@ -42,6 +43,7 @@ static double g_inj_x = 400.0, g_inj_y = 300.0;
 static double g_last_click_x = 0.0, g_last_click_y = 0.0;
 static long long g_last_click_ms = 0;
 static int g_click_count = 1;
+static int64_t g_mouse_event_num = 0;
 static CGEventFlags g_inj_mod_flags = 0;
 static CGEventFlags g_inj_dev_flags = 0;
 
@@ -52,12 +54,20 @@ static long long now_ms(void) {
 }
 
 static void df_darwin_init_source(void) {
-    if (!g_inj_src) {
-        // Use Private state (not HIDSystemState) so injected events never corrupt the physical keyboard's modifier/IME state
-        g_inj_src = CGEventSourceCreate(kCGEventSourceStatePrivate);
-        if (g_inj_src) {
-            CGEventSourceSetUserData(g_inj_src, DF_DARWIN_MAGIC);
-            CGEventSourceSetLocalEventsSuppressionInterval(g_inj_src, 0.0);
+    if (!g_kbd_src) {
+        // Keyboard uses Private state + kCGSessionEventTap so injected keys never corrupt the physical keyboard's modifier/IME state
+        g_kbd_src = CGEventSourceCreate(kCGEventSourceStatePrivate);
+        if (g_kbd_src) {
+            CGEventSourceSetUserData(g_kbd_src, DF_DARWIN_MAGIC);
+            CGEventSourceSetLocalEventsSuppressionInterval(g_kbd_src, 0.0);
+        }
+    }
+    if (!g_mouse_src) {
+        // Mouse uses HIDSystemState so macOS WindowServer treats injected clicks as foreground-activating pointer events
+        g_mouse_src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+        if (g_mouse_src) {
+            CGEventSourceSetUserData(g_mouse_src, DF_DARWIN_MAGIC);
+            CGEventSourceSetLocalEventsSuppressionInterval(g_mouse_src, 0.0);
         }
     }
 }
@@ -79,6 +89,8 @@ static void df_darwin_set_cursor_visible(int visible) {
     df_darwin_enable_bg_cursor();
     if (visible) {
         atomic_store(&g_inj_btn_mask, 0);
+        g_inj_mod_flags = 0;
+        g_inj_dev_flags = 0;
         if (atomic_exchange(&g_cursor_hidden, 0) == 1) {
             CGDisplayShowCursor(CGMainDisplayID());
         }
@@ -87,22 +99,37 @@ static void df_darwin_set_cursor_visible(int visible) {
         if (stuck) {
             CGPoint pt = CGPointMake(g_inj_x, g_inj_y);
             if (stuck & 1) {
-                CGEventRef u = CGEventCreateMouseEvent(g_inj_src, kCGEventLeftMouseUp, pt, kCGMouseButtonLeft);
-                if (u) { CGEventPost(kCGHIDEventTap, u); CFRelease(u); }
+                CGEventRef u = CGEventCreateMouseEvent(g_mouse_src, kCGEventLeftMouseUp, pt, kCGMouseButtonLeft);
+                if (u) {
+                    CGEventSetIntegerValueField(u, kCGEventSourceUserData, DF_DARWIN_MAGIC);
+                    CGEventSetFlags(u, 0);
+                    CGEventPost(kCGHIDEventTap, u);
+                    CFRelease(u);
+                }
             }
             if (stuck & 2) {
-                CGEventRef u = CGEventCreateMouseEvent(g_inj_src, kCGEventRightMouseUp, pt, kCGMouseButtonRight);
-                if (u) { CGEventPost(kCGHIDEventTap, u); CFRelease(u); }
+                CGEventRef u = CGEventCreateMouseEvent(g_mouse_src, kCGEventRightMouseUp, pt, kCGMouseButtonRight);
+                if (u) {
+                    CGEventSetIntegerValueField(u, kCGEventSourceUserData, DF_DARWIN_MAGIC);
+                    CGEventSetFlags(u, 0);
+                    CGEventPost(kCGHIDEventTap, u);
+                    CFRelease(u);
+                }
             }
             if (stuck & 4) {
-                CGEventRef u = CGEventCreateMouseEvent(g_inj_src, kCGEventOtherMouseUp, pt, kCGMouseButtonCenter);
-                if (u) { CGEventPost(kCGHIDEventTap, u); CFRelease(u); }
+                CGEventRef u = CGEventCreateMouseEvent(g_mouse_src, kCGEventOtherMouseUp, pt, kCGMouseButtonCenter);
+                if (u) {
+                    CGEventSetIntegerValueField(u, kCGEventSourceUserData, DF_DARWIN_MAGIC);
+                    CGEventSetFlags(u, 0);
+                    CGEventPost(kCGHIDEventTap, u);
+                    CFRelease(u);
+                }
             }
         }
         if (g_inj_mod_flags != 0 || g_inj_dev_flags != 0) {
             g_inj_mod_flags = 0;
             g_inj_dev_flags = 0;
-            CGEventRef mr = CGEventCreateKeyboardEvent(g_inj_src, (CGKeyCode)56, false);
+            CGEventRef mr = CGEventCreateKeyboardEvent(g_kbd_src, (CGKeyCode)56, false);
             if (mr) {
                 CGEventSetIntegerValueField(mr, kCGEventSourceUserData, DF_DARWIN_MAGIC);
                 CGEventSetType(mr, kCGEventFlagsChanged);
@@ -408,9 +435,10 @@ static void df_darwin_inject_move(double x, double y) {
         b = kCGMouseButtonCenter;
     }
 
-    CGEventRef e = CGEventCreateMouseEvent(g_inj_src, t, pt, b);
+    CGEventRef e = CGEventCreateMouseEvent(g_mouse_src, t, pt, b);
     if (e) {
         CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
+        CGEventSetFlags(e, g_inj_mod_flags | g_inj_dev_flags);
         CGEventPost(kCGHIDEventTap, e);
         CFRelease(e);
     }
@@ -450,12 +478,15 @@ static void df_darwin_inject_button(int button, int down) {
         g_last_click_ms = tnow;
         g_last_click_x = g_inj_x;
         g_last_click_y = g_inj_y;
+        g_mouse_event_num++;
     }
 
-    CGEventRef e = CGEventCreateMouseEvent(g_inj_src, t, pt, b);
+    CGEventRef e = CGEventCreateMouseEvent(g_mouse_src, t, pt, b);
     if (e) {
         CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
         CGEventSetIntegerValueField(e, kCGMouseEventClickState, g_click_count);
+        CGEventSetIntegerValueField(e, kCGMouseEventNumber, g_mouse_event_num);
+        CGEventSetFlags(e, g_inj_mod_flags | g_inj_dev_flags);
         CGEventPost(kCGHIDEventTap, e);
         CFRelease(e);
     }
@@ -473,10 +504,11 @@ static void df_darwin_inject_wheel(int dx, int dy) {
         return;
     }
     df_darwin_init_source();
-    CGEventRef e = CGEventCreateScrollWheelEvent(g_inj_src, kCGScrollEventUnitPixel, 2, dy * 28, dx * 28);
+    CGEventRef e = CGEventCreateScrollWheelEvent(g_mouse_src, kCGScrollEventUnitPixel, 2, dy * 28, dx * 28);
     if (e) {
         CGEventSetIntegerValueField(e, kCGScrollWheelEventIsContinuous, 1);
         CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
+        CGEventSetFlags(e, g_inj_mod_flags | g_inj_dev_flags);
         CGEventPost(kCGHIDEventTap, e);
         CFRelease(e);
     }
@@ -525,7 +557,7 @@ static void df_darwin_inject_key(int keycode, int mods, int down) {
                 else if (modBit == kCGEventFlagMaskCommand && (g_inj_dev_flags & 0x00000018) == 0) g_inj_mod_flags &= ~modBit;
             }
         }
-        CGEventRef e = CGEventCreateKeyboardEvent(g_inj_src, (CGKeyCode)keycode, down ? true : false);
+        CGEventRef e = CGEventCreateKeyboardEvent(g_kbd_src, (CGKeyCode)keycode, down ? true : false);
         if (e) {
             CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
             CGEventSetType(e, kCGEventFlagsChanged);
@@ -535,7 +567,7 @@ static void df_darwin_inject_key(int keycode, int mods, int down) {
         }
         return;
     }
-    CGEventRef e = CGEventCreateKeyboardEvent(g_inj_src, (CGKeyCode)keycode, down ? true : false);
+    CGEventRef e = CGEventCreateKeyboardEvent(g_kbd_src, (CGKeyCode)keycode, down ? true : false);
     if (e) {
         CGEventSetIntegerValueField(e, kCGEventSourceUserData, DF_DARWIN_MAGIC);
         CGEventFlags f = kCGEventFlagMaskNonCoalesced | (g_inj_mod_flags & kCGEventFlagMaskAlphaShift);

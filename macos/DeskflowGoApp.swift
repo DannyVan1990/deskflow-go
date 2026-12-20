@@ -104,7 +104,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             backing: .buffered,
             defer: false
         )
-        let appVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.22"
+        let appVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.23"
         window.title = "Deskflow-Go v\(appVer)"
         window.titlebarAppearsTransparent = true
         let savedTheme = UserDefaults.standard.string(forKey: "dfg_theme") ?? "dark"
