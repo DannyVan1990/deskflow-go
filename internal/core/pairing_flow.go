@@ -1,140 +1,24 @@
 package core
 
 import (
-	"crypto/rand"
 	"crypto/tls"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	"deskflow-go/internal/protocol"
 	"deskflow-go/internal/tlsauth"
 )
 
-const (
-	pairTTL         = 120 * time.Second
-	pairMaxAttempts = 5
-	pairLockoutDur  = 60 * time.Second
-)
-
-// PairingStatus is exposed to the local UI (zero crypto jargon).
-type PairingStatus struct {
-	Active       bool   `json:"active"`
-	Role         string `json:"role,omitempty"` // "server" (show code) | "client" (enter code)
-	PairID       string `json:"pairId,omitempty"`
-	PeerName     string `json:"peerName,omitempty"`
-	PeerOS       string `json:"peerOS,omitempty"`
-	Code         string `json:"code,omitempty"` // only populated on server
-	AttemptsLeft int    `json:"attemptsLeft,omitempty"`
-	ExpiresAt    int64  `json:"expiresAt,omitempty"`
-	ErrorMsg     string `json:"errorMsg,omitempty"`
-}
-
-type pairRateEntry struct {
-	tokens    float64
-	lastRefil time.Time
-	lockedTil time.Time
-}
-
-type activePairSession struct {
-	status PairingStatus
-	conn   net.Conn
-
-	// client-side fields for SubmitPairCode
-	targetIP    string
-	targetPort  int
-	serverFP    string
-	clientNonce []byte
-	serverNonce []byte
-	serverPub   []byte
-	attempt     uint8
-	resultCh    chan protocol.PairResultPayload
-}
-
-type pairManager struct {
-	mu      sync.Mutex
-	active  *activePairSession
-	rates   map[string]*pairRateEntry
-	onWake  func()
-}
-
-func newPairManager() *pairManager {
-	return &pairManager{
-		rates: make(map[string]*pairRateEntry),
+func pushPairResult(ch chan protocol.PairResultPayload, res protocol.PairResultPayload) {
+	select {
+	case ch <- res:
+	default:
 	}
-}
-
-func (pm *pairManager) setOnWake(fn func()) {
-	pm.mu.Lock()
-	pm.onWake = fn
-	pm.mu.Unlock()
-}
-
-func (pm *pairManager) status() *PairingStatus {
-	pm.mu.Lock()
-	defer pm.mu.Unlock()
-	if pm.active == nil {
-		return nil
-	}
-	st := pm.active.status
-	if st.ExpiresAt > 0 && time.Now().Unix() > st.ExpiresAt {
-		return nil
-	}
-	return &st
-}
-
-func (pm *pairManager) allowRequest(key string) (bool, string) {
-	pm.mu.Lock()
-	defer pm.mu.Unlock()
-	now := time.Now()
-	ent, ok := pm.rates[key]
-	if !ok {
-		ent = &pairRateEntry{tokens: 4, lastRefil: now}
-		pm.rates[key] = ent
-	}
-	if now.Before(ent.lockedTil) {
-		return false, "locked"
-	}
-	elapsed := now.Sub(ent.lastRefil).Seconds()
-	ent.tokens += elapsed / 10.0 // 1 token per 10s
-	if ent.tokens > 4 {
-		ent.tokens = 4
-	}
-	ent.lastRefil = now
-	if ent.tokens < 1 {
-		return false, "locked"
-	}
-	ent.tokens -= 1
-	return true, ""
-}
-
-func (pm *pairManager) lockKey(key string) {
-	pm.mu.Lock()
-	defer pm.mu.Unlock()
-	ent, ok := pm.rates[key]
-	if !ok {
-		ent = &pairRateEntry{lastRefil: time.Now()}
-		pm.rates[key] = ent
-	}
-	ent.lockedTil = time.Now().Add(pairLockoutDur)
-}
-
-func newPairID() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
-
-func randomNonce32() []byte {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return b
 }
 
 // servePairConn handles an incoming ChannelPair ('P') connection on the server.
@@ -144,15 +28,9 @@ func (e *Engine) servePairConn(conn net.Conn, clientFP string) {
 		return
 	}
 	remoteIP, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
-	if ok, reason := e.pairMgr.allowRequest("fp:" + clientFP); !ok {
+	if ok, reason := e.pairMgr.allowPeer(clientFP, remoteIP); !ok {
 		_ = protocol.WriteJSON(conn, protocol.MsgPairResult, protocol.PairResultPayload{OK: false, Reason: reason}, protocol.MaxControlFrameSize)
 		return
-	}
-	if remoteIP != "" {
-		if ok, reason := e.pairMgr.allowRequest("ip:" + remoteIP); !ok {
-			_ = protocol.WriteJSON(conn, protocol.MsgPairResult, protocol.PairResultPayload{OK: false, Reason: reason}, protocol.MaxControlFrameSize)
-			return
-		}
 	}
 
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -202,14 +80,7 @@ func (e *Engine) servePairConn(conn net.Conn, clientFP string) {
 	e.pairMgr.active = sess
 	wake := e.pairMgr.onWake
 	e.pairMgr.mu.Unlock()
-
-	defer func() {
-		e.pairMgr.mu.Lock()
-		if e.pairMgr.active == sess {
-			e.pairMgr.active = nil
-		}
-		e.pairMgr.mu.Unlock()
-	}()
+	defer e.pairMgr.clearIfActive(sess)
 
 	cfg := e.Config()
 	ch := protocol.PairChallengePayload{
@@ -264,10 +135,7 @@ func (e *Engine) servePairConn(conn net.Conn, clientFP string) {
 			reason := "wrong_code"
 			if attemptsLeft == 0 {
 				reason = "locked"
-				e.pairMgr.lockKey("fp:" + clientFP)
-				if remoteIP != "" {
-					e.pairMgr.lockKey("ip:" + remoteIP)
-				}
+				e.pairMgr.lockPeer(clientFP, remoteIP)
 			}
 			e.pairMgr.mu.Lock()
 			if e.pairMgr.active == sess {
@@ -384,48 +252,36 @@ func (e *Engine) StartPairing(ip string, port int, peerName string) error {
 	e.pairMgr.active = sess
 	e.pairMgr.mu.Unlock()
 
-	// Background reader listens for MsgPairResult or server-side MsgPairCancel/close
-	go func() {
-		defer func() {
-			_ = conn.Close()
-			e.pairMgr.mu.Lock()
-			if e.pairMgr.active == sess {
-				e.pairMgr.active = nil
-			}
-			e.pairMgr.mu.Unlock()
-		}()
-		for {
-			f, err := protocol.ReadFrame(conn, protocol.MaxControlFrameSize)
-			if err != nil {
-				select {
-				case sess.resultCh <- protocol.PairResultPayload{OK: false, Reason: "rejected"}:
-				default:
-				}
-				return
-			}
-			switch f.Type {
-			case protocol.MsgPairCancel:
-				select {
-				case sess.resultCh <- protocol.PairResultPayload{OK: false, Reason: "rejected"}:
-				default:
-				}
-				return
-			case protocol.MsgPairResult:
-				var res protocol.PairResultPayload
-				if json.Unmarshal(f.Payload, &res) == nil {
-					select {
-					case sess.resultCh <- res:
-					default:
-					}
-					if res.OK || res.AttemptsLeft == 0 {
-						return
-					}
+	go e.listenPairResults(sess)
+	return nil
+}
+
+// listenPairResults listens for MsgPairResult or server-side MsgPairCancel/close.
+func (e *Engine) listenPairResults(sess *activePairSession) {
+	defer func() {
+		_ = sess.conn.Close()
+		e.pairMgr.clearIfActive(sess)
+	}()
+	for {
+		f, err := protocol.ReadFrame(sess.conn, protocol.MaxControlFrameSize)
+		if err != nil {
+			pushPairResult(sess.resultCh, protocol.PairResultPayload{OK: false, Reason: "rejected"})
+			return
+		}
+		switch f.Type {
+		case protocol.MsgPairCancel:
+			pushPairResult(sess.resultCh, protocol.PairResultPayload{OK: false, Reason: "rejected"})
+			return
+		case protocol.MsgPairResult:
+			var res protocol.PairResultPayload
+			if json.Unmarshal(f.Payload, &res) == nil {
+				pushPairResult(sess.resultCh, res)
+				if res.OK || res.AttemptsLeft == 0 {
+					return
 				}
 			}
 		}
-	}()
-
-	return nil
+	}
 }
 
 // SubmitPairCode submits the user-entered 6-digit pairing code to the server.
@@ -476,11 +332,7 @@ func (e *Engine) SubmitPairCode(pairID, rawCode string) error {
 				return errors.New("配对验证未通过，请重试")
 			}
 			_ = e.tlsMgr.TrustFingerprint(srvFP, peerName)
-			e.pairMgr.mu.Lock()
-			if e.pairMgr.active == sess {
-				e.pairMgr.active = nil
-			}
-			e.pairMgr.mu.Unlock()
+			e.pairMgr.clearIfActive(sess)
 			_ = conn.Close()
 
 			cfg := e.Config()
@@ -521,26 +373,4 @@ func (e *Engine) SubmitPairCode(pairID, rawCode string) error {
 	case <-time.After(10 * time.Second):
 		return errors.New("验证超时，请重试")
 	}
-}
-
-// CancelPairing cancels/rejects the current pairing session on either side.
-func (e *Engine) CancelPairing(pairID string) {
-	e.pairMgr.mu.Lock()
-	sess := e.pairMgr.active
-	if sess == nil || (pairID != "" && sess.status.PairID != pairID) {
-		e.pairMgr.mu.Unlock()
-		return
-	}
-	e.pairMgr.active = nil
-	conn := sess.conn
-	e.pairMgr.mu.Unlock()
-
-	if conn != nil {
-		_ = protocol.WriteFrame(conn, protocol.MsgPairCancel, nil, protocol.MaxControlFrameSize)
-		_ = conn.Close()
-	}
-}
-
-func (e *Engine) SetOnPairingWake(fn func()) {
-	e.pairMgr.setOnWake(fn)
 }

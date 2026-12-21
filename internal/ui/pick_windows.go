@@ -28,3 +28,11 @@ func pickFolderNative() (string, error) {
 	}
 	return strings.TrimSpace(string(out)), nil
 }
+
+func openPermissionNative(kind string) error {
+	return nil
+}
+
+func openDirNative(dir string) error {
+	return exec.Command("explorer", dir).Start()
+}

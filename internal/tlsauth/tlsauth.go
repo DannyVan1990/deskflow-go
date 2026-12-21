@@ -36,7 +36,6 @@ type Manager struct {
 	lastUntrust string
 	autoPair    bool
 	onUntrusted func(fp string)
-	onAutoPair  func(fp string)
 }
 
 func NewManager(configDir string) (*Manager, error) {
@@ -50,7 +49,7 @@ func NewManager(configDir string) (*Manager, error) {
 		keyPath:   filepath.Join(tlsDir, "deskflow-go.key"),
 		trustPath: filepath.Join(tlsDir, "trusted_fingerprints.json"),
 		trusted:   make(map[string]string),
-		autoPair:  true,
+		autoPair:  false,
 	}
 	if err := m.loadOrGenerate(); err != nil {
 		return nil, err
@@ -68,12 +67,6 @@ func (m *Manager) SetAutoPair(enabled bool) {
 func (m *Manager) SetUntrustedCallback(fn func(fp string)) {
 	m.mu.Lock()
 	m.onUntrusted = fn
-	m.mu.Unlock()
-}
-
-func (m *Manager) SetAutoPairCallback(fn func(fp string)) {
-	m.mu.Lock()
-	m.onAutoPair = fn
 	m.mu.Unlock()
 }
 
@@ -244,28 +237,6 @@ func (m *Manager) saveTrustedLocked() error {
 	return writeFileStrict(m.trustPath, data, 0600)
 }
 
-func (m *Manager) ServerTLSConfig(requireClientCert bool) *tls.Config {
-	m.mu.RLock()
-	cert := m.cert
-	m.mu.RUnlock()
-
-	auth := tls.NoClientCert
-	if requireClientCert {
-		auth = tls.RequireAnyClientCert
-	}
-	return &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		ClientAuth:   auth,
-		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			if !requireClientCert {
-				return nil
-			}
-			return m.verifyPeer(rawCerts)
-		},
-	}
-}
-
 // ServerTLSConfigAllowPair accepts any valid self-signed client certificate during the TLS 1.3
 // handshake so handleServerConn can enforce strict trust for Control/Data channels while allowing
 // untrusted devices onto ChannelPair ('P') for 6-digit SPAKE2 pairing.
@@ -343,16 +314,12 @@ func (m *Manager) verifyPeer(rawCerts [][]byte) error {
 	}
 	m.mu.Lock()
 	auto := m.autoPair
-	cbAuto := m.onAutoPair
 	cbUntrust := m.onUntrusted
 	if auto {
 		m.trusted[fp] = "局域网自动配对 " + time.Now().Format("01-02 15:04")
 		m.lastUntrust = ""
 		_ = m.saveTrustedLocked()
 		m.mu.Unlock()
-		if cbAuto != nil {
-			cbAuto(fp)
-		}
 		return nil
 	}
 	m.lastUntrust = fp
@@ -363,14 +330,17 @@ func (m *Manager) verifyPeer(rawCerts [][]byte) error {
 	return fmt.Errorf("%w: %s", ErrUntrustedPeer, fp)
 }
 
-func FingerprintDER(der []byte) string {
-	sum := sha256.Sum256(der)
-	raw := strings.ToUpper(hex.EncodeToString(sum[:]))
+func formatColonHex(upperHex string) string {
 	var parts []string
-	for i := 0; i < len(raw); i += 2 {
-		parts = append(parts, raw[i:i+2])
+	for i := 0; i < len(upperHex); i += 2 {
+		parts = append(parts, upperHex[i:i+2])
 	}
 	return strings.Join(parts, ":")
+}
+
+func FingerprintDER(der []byte) string {
+	sum := sha256.Sum256(der)
+	return formatColonHex(strings.ToUpper(hex.EncodeToString(sum[:])))
 }
 
 func NormalizeFingerprint(fp string) string {
@@ -379,9 +349,5 @@ func NormalizeFingerprint(fp string) string {
 	if len(clean) != 64 {
 		return ""
 	}
-	var parts []string
-	for i := 0; i < len(clean); i += 2 {
-		parts = append(parts, clean[i:i+2])
-	}
-	return strings.Join(parts, ":")
+	return formatColonHex(clean)
 }

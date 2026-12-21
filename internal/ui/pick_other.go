@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"fmt"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -17,4 +18,26 @@ func pickFolderNative() (string, error) {
 		return strings.TrimSpace(string(out)), nil
 	}
 	return "", nil
+}
+
+func openPermissionNative(kind string) error {
+	if runtime.GOOS != "darwin" {
+		return fmt.Errorf("当前平台不支持自动打开权限设置")
+	}
+	url := "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+	if kind == "input_monitoring" {
+		url = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+	}
+	return exec.Command("open", url).Start()
+}
+
+func openDirNative(dir string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("open", dir).Start()
+	case "linux":
+		return exec.Command("xdg-open", dir).Start()
+	default:
+		return fmt.Errorf("当前平台不支持自动打开目录")
+	}
 }
